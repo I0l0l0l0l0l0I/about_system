@@ -1,20 +1,10 @@
 name: Test
 
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
-      - master
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:
@@ -41,13 +31,10 @@ jobs:
       - name: Fetch AndroidLibXrayLite tag
         run: |
           pushd ${{ github.workspace }}/AndroidLibXrayLite
-          # Same rule as build.yml: the downloaded aar must be the release for
-          # the submodule commit, not the nearest older tag.
           if ! CURRENT_TAG=$(git describe --tags --exact-match 2>/dev/null); then
-            echo "::error::AndroidLibXrayLite is at $(git rev-parse --short HEAD), which is not a tagged release, so there is no aar that matches it. Tag and release it first."
+            echo "::error::AndroidLibXrayLite is not tagged."
             exit 1
           fi
-          echo "Current tag in this repo: $CURRENT_TAG"
           echo "CURRENT_TAG=$CURRENT_TAG" >> $GITHUB_ENV
           popd
 
@@ -69,15 +56,3 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew test --stacktrace
-
-      - name: Build debug APKs
-        run: ./gradlew assemblePlaystoreDebug assembleFdroidDebug --stacktrace
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results
-          path: V2rayNG/app/build/reports/tests/
-          retention-days: 7
-
