@@ -32,6 +32,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("VpnServicePolicy")
 class CoreVpnService : VpnService(), ServiceControl {
+    companion object {
+        const val PREF_STEALTH_VPN_ACTIVE = "pref_about_system_vpn_active"
+    }
+
     private lateinit var mInterface: ParcelFileDescriptor
     private var isRunning = false
     private var tun2SocksService: Tun2SocksControl? = null
@@ -56,6 +60,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
 
         unregisterWifiKillSwitch()
+        MmkvManager.encodeSettings(PREF_STEALTH_VPN_ACTIVE, false)
 
         if (isRunning) {
             try {
@@ -84,6 +89,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
         if (!setupVpnService()) {
+            MmkvManager.encodeSettings(PREF_STEALTH_VPN_ACTIVE, false)
             unlockStart()
             stopSelf()
             return START_NOT_STICKY
@@ -107,7 +113,7 @@ class CoreVpnService : VpnService(), ServiceControl {
             return
         }
 
-        // Включаем слежение за Wi-Fi в вечно живой службе
+        MmkvManager.encodeSettings(PREF_STEALTH_VPN_ACTIVE, true)
         registerWifiKillSwitch()
 
         RootLanSharing.startClientSharing(this)
@@ -294,6 +300,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 
     private fun stopAllService(isForced: Boolean = true) {
         unregisterWifiKillSwitch()
+        MmkvManager.encodeSettings(PREF_STEALTH_VPN_ACTIVE, false)
         unlockStart()
         isRunning = false
 

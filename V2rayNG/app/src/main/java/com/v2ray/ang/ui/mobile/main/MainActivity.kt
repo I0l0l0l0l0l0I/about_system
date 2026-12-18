@@ -2,12 +2,14 @@ package com.v2ray.ang.ui.mobile.main
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +59,7 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.service.CoreVpnService
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.Dispatchers
@@ -86,21 +89,7 @@ class MainActivity : HelperBaseComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val isVpnAlreadyRunning = isSystemVpnActive()
-
-        var isBluetoothOn = false
-        try {
-            val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            val adapter = bluetoothManager?.adapter
-            if (adapter != null) {
-                isBluetoothOn = adapter.isEnabled
-            }
-        } catch (_: Exception) {
-            isBluetoothOn = true
-        }
-
-        // Блютуз нужен ТОЛЬКО чтобы запустить приложение при выключенном VPN.
-        if (!isVpnAlreadyRunning && !isBluetoothOn) {
+        if (!passesStealthGate()) {
             finishAndRemoveTask()
             return
         }
@@ -108,6 +97,46 @@ class MainActivity : HelperBaseComponentActivity() {
         super.onCreate(savedInstanceState)
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
         loadSavedProfileStateAsync()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!passesStealthGate()) {
+            finishAndRemoveTask()
+        }
+    }
+
+    private fun passesStealthGate(): Boolean {
+        if (isOurVpnRunning()) return true
+        return isBluetoothEnabledSafe()
+    }
+
+    private fun isOurVpnRunning(): Boolean {
+        val flag = try {
+            MmkvManager.decodeSettingsBool(CoreVpnService.PREF_STEALTH_VPN_ACTIVE, false)
+        } catch (_: Exception) {
+            false
+        }
+        return flag && isSystemVpnActive()
+    }
+
+    private fun isBluetoothEnabledSafe(): Boolean {
+        // 1. Системная настройка: работает на всех Android 7-17 и Huawei без runtime-разрешений
+        val globalEnabled = try {
+            Settings.Global.getInt(contentResolver, Settings.Global.BLUETOOTH_ON, 0) != 0
+        } catch (_: Exception) {
+            false
+        }
+        if (globalEnabled) return true
+
+        // 2. Запасная проверка через BluetoothManager (при ошибке строго false!)
+        return try {
+            val bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            bluetoothManager?.adapter?.isEnabled == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isSystemVpnActive(): Boolean {
