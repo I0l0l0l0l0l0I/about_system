@@ -18,7 +18,7 @@ android {
     ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
 
     defaultConfig {
-        applicationId = "com.aboutsystem.app"
+        applicationId = "com.systeminfo.device"
         minSdk = 24
         targetSdk = 37
         versionCode = 766
